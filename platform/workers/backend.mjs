@@ -10335,3 +10335,36 @@ files["/onboarding.css"]=".lt-onboarding{--onb-ink:#0b2c56;--onb-muted:#526b8a;-
 
 return { files, worker: siteWorker };
 })();
+
+// Старые публичные страницы остаются только как редирект на новый сайт (2026-11-30).
+const LT_NEW_SITE_ORIGIN = "https://liberterra.kg";
+function ltLegacySiteTarget(url) {
+  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+  if (path === "/" || path === "/index.html" || path === "/miniapp.html" || path === "/catalog.html") return "/ru";
+  if (path === "/object-map.html") return "/ru/map";
+  if (path === "/requests.html") return "/ru/request";
+  if (path === "/object.html" || path === "/object") {
+    const id = (url.searchParams.get("id") || "").trim();
+    return id ? "/ru/objects/" + encodeURIComponent(id) : "/ru";
+  }
+  const objectMatch = path.match(/^\/object\/([^/]+)$/);
+  if (objectMatch) {
+    let id = objectMatch[1];
+    try { id = decodeURIComponent(id); } catch (_) {}
+    return "/ru/objects/" + encodeURIComponent(id);
+  }
+  return null;
+}
+const beforeLegacySiteRedirect = crmWorker.fetch.bind(crmWorker);
+crmWorker.fetch = async function (request, env, ctx) {
+  if (["GET", "HEAD"].includes(request.method)) {
+    const target = ltLegacySiteTarget(new URL(request.url));
+    if (target) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: LT_NEW_SITE_ORIGIN + target, "Cache-Control": "no-store" },
+      });
+    }
+  }
+  return beforeLegacySiteRedirect(request, env, ctx);
+};
